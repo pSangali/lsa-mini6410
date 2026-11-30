@@ -1,0 +1,14 @@
+#!/bin/sh
+# Abre um jogo de Game Boy / Game Boy Color da pasta /root/roms.
+export SDL_FB_BROKEN_MODES=1 PATH=$PATH:/usr/games SDL_VIDEODRIVER=fbcon SDL_FBDEV=/dev/fb0 SDL_NOMOUSE=1 SDL_AUDIODRIVER=alsa
+# Emulador: mednafen (tela cheia esticada)
+EMU=${EMU:-mednafen}
+if [ -n "$1" ]; then exec $EMU "$1"; fi
+cd /root/roms || exit 1
+ls *.gb *.gbc *.GB *.GBC 2>/dev/null > /tmp/gb-lista
+if [ ! -s /tmp/gb-lista ]; then echo "Nenhum jogo em /root/roms (.gb ou .gbc)."; exit 1; fi
+clear; echo "=== Jogos de Game Boy ==="; i=0
+while read f; do i=$((i+1)); echo " $i) $f"; done < /tmp/gb-lista
+printf "\nNumero do jogo: "; read n
+f=$(sed -n "${n}p" /tmp/gb-lista); [ -n "$f" ] || { echo "Opcao invalida"; exit 1; }
+$EMU "$f"; chvt 1 2>/dev/null; clear

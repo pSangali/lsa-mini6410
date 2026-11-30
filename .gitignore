@@ -1,0 +1,10 @@
+*.img
+*.img.xz
+*.bin
+zImage
+*.pyc
+__pycache__/
+*.bak
+*.gb
+*.gbc
+*.gba

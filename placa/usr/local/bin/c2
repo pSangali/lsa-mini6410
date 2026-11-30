@@ -1,0 +1,8 @@
+#!/bin/sh
+# C-2, o robozinho virtual (v2). Toque, teclado ou botoes K1-K8; K7/K8 ou Esc salvam e saem.
+export SDL_FB_BROKEN_MODES=1 SDL_VIDEODRIVER=fbcon SDL_FBDEV=/dev/fb0 SDL_AUDIODRIVER=alsa
+export SDL_MOUSEDEV=/dev/toque-mouse SDL_MOUSEDRV=PS2
+unset SDL_NOMOUSE
+rm -f /tmp/toque-area
+python /usr/local/bin/c2.py
+chvt 1 2>/dev/null; clear

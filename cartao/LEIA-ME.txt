@@ -1,0 +1,46 @@
+SISTEMA LSA PARA A FRIENDLYARM MINI6410 (tela 4,3" 480x272)
+=============================================================
+
+O que vem no cartao: Debian 8 com a tela do LSA (Relogio, Sistema, Sobre, Futebol,
+F1, Cotacao, Noticias, Avioes, Onibus da PUCRS, C-2, Doom, Game Boy, Morse) e os avisos
+de gol/F1 por cima de qualquer tela, com som no buzzer.
+
+A memoria interna (NAND) da placa NAO e mexida: voltando a chave para NAND, a placa
+liga com o sistema que ja tinha.
+
+Precisa de: cartao SD ou micro SD (com adaptador) de 4 GB a 64 GB. Tudo nele sera apagado.
+Precisa de internet por cabo de rede na placa (DHCP) para os apps de dados ao vivo.
+
+
+GRAVAR NO LINUX (jeito mais facil)
+----------------------------------
+1. Coloque o cartao no PC e veja o nome dele:   lsblk
+   (ex: /dev/sdb ou /dev/mmcblk0 - confira pelo TAMANHO para nao errar o disco!)
+2. Nesta pasta:   sudo ./gravar-cartao.sh /dev/sdX
+3. Ele mostra o cartao e pede para digitar APAGAR. Leva uns 5 minutos.
+
+GRAVAR NO WINDOWS
+-----------------
+1. balenaEtcher (etcher.balena.io): "Flash from file" -> lsa-mini6410.img.xz ->
+   escolha o cartao -> Flash.
+2. SD-Flasher.exe da FriendlyARM (vem no DVD/arquivos da Mini6410):
+   - Image file to fuse: superboot-20111114.bin
+   - escolha o cartao, NAO clique em "ReLayout" (isso apagaria o sistema), clique em "Fuse".
+   (No Windows o Debian fica com 1,9 GB; da e sobra.)
+
+
+LIGAR
+-----
+1. Placa desligada: mude a chave de boot (S2, perto do slot do cartao) de NAND para SD.
+2. Coloque o cartao e ligue. O 1o boot demora uns 2 minutos a mais (gera as chaves do SSH).
+3. O toque vem com a calibracao da placa original (mesmo modelo de tela). Se ficar
+   desalinhado, ha um calibrador (/usr/local/sbin/toque calibrar): fale com quem te passou o sistema.
+
+Acesso por SSH:  ssh root@IP-DA-PLACA   (o IP aparece no topo da tela)
+Senha do root:   mini6410   -> troque com o comando: passwd
+
+Game Boy: as ROMs nao vem junto. Copie as suas (.gb/.gbc) para /root/roms
+  ex: scp jogo.gbc root@IP-DA-PLACA:/root/roms/
+
+Nao ligou (tela preta)? Confira a chave em SD e se o cartao foi gravado ate o fim.
+Pela serial (115200 no carregador, 38400 no Linux) da para ver onde parou.

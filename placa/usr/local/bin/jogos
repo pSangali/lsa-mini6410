@@ -1,0 +1,22 @@
+#!/bin/sh
+# Menu de jogos da Mini6410 (tela 480x272, sem X).
+export SDL_FB_BROKEN_MODES=1 PATH=$PATH:/usr/games SDL_VIDEODRIVER=fbcon SDL_FBDEV=/dev/fb0 SDL_AUDIODRIVER=alsa
+export SDL_NOMOUSE=1
+W=/usr/share/games/doom
+doom() { prboom-plus -iwad "$W/$1" -width 480 -height 272 -fullscreen -nomusic; }
+while true; do
+  chvt 1 2>/dev/null; echo 0,0 > /sys/class/graphics/fb0/pan 2>/dev/null
+  clear
+  echo "========== JOGOS =========="
+  echo " 1) Doom (shareware)"
+  echo " 2) Game Boy"
+  echo " 3) C-2 (robozinho)"
+  echo " 0) Sair"
+  printf "\nEscolha: "; read op
+  case "$op" in
+    1) doom doom1.wad ;;
+    2) gb ;;
+    3) c2 ;;
+    0) clear; exit 0 ;;
+  esac
+done

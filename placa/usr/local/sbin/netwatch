@@ -1,0 +1,9 @@
+#!/bin/sh
+# Refaz o DHCP do eth0 se ficar sem IP (cabo ligado depois do boot, etc.)
+while true; do
+	sleep 30
+	if ! ip -4 addr show eth0 | grep -q inet; then
+		ifdown --force eth0 >/dev/null 2>&1
+		ifup eth0 >/dev/null 2>&1
+	fi
+done

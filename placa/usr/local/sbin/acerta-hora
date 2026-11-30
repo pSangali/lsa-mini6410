@@ -1,0 +1,5 @@
+#!/bin/sh
+# Acerta o relógio (placa não tem RTC): tenta a cada 30s até conseguir, depois de hora em hora.
+while true; do
+  if ntpdate-debian -s >/dev/null 2>&1; then sleep 3600; else sleep 30; fi
+done
