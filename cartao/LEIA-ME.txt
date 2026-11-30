@@ -9,7 +9,8 @@ A memoria interna (NAND) da placa NAO e mexida: voltando a chave para NAND, a pl
 liga com o sistema que ja tinha.
 
 Precisa de: cartao SD ou micro SD (com adaptador) de 4 GB a 64 GB. Tudo nele sera apagado.
-Precisa de internet por cabo de rede na placa (DHCP) para os apps de dados ao vivo.
+Precisa de internet para os apps de dados ao vivo: cabo de rede (DHCP) ou um adaptador
+Wi-Fi USB com chip RTL8191SU (lsusb mostra 0bda:8172). Fonte: 5 V, 2 A ou mais.
 
 
 GRAVAR NO LINUX (jeito mais facil)
@@ -38,6 +39,12 @@ LIGAR
 
 Acesso por SSH:  ssh root@IP-DA-PLACA   (o IP aparece no topo da tela)
 Senha do root:   mini6410   -> troque com o comando: passwd
+
+WI-FI
+-----
+Ligue o adaptador no USB de cima da placa. Na tela: Sistema > Internet > Wi-Fi.
+Toque na rede, digite a senha no teclado da tela e toque em Conectar. A rede fica salva
+e volta sozinha nos proximos boots. Redes com usuario e senha (eduroam) nao funcionam.
 
 Game Boy: as ROMs nao vem junto. Copie as suas (.gb/.gbc) para /root/roms
   ex: scp jogo.gbc root@IP-DA-PLACA:/root/roms/

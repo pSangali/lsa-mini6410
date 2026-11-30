@@ -7,7 +7,8 @@
 <p align="center">
   Tela de toque para a <b>FriendlyARM Mini6410</b> feita para a mesa do<br>
   <b>LSA – Laboratório de Sistemas Autônomos (PUCRS)</b>.<br>
-  Futebol, F1, cotação, notícias, aviões, ônibus da PUC, jogos e avisos ao vivo.
+  Futebol, F1, cotação, notícias, aviões, ônibus da PUC, jogos e avisos ao vivo,<br>
+  pelo cabo de rede ou por Wi-Fi.
 </p>
 
 <p align="center">
@@ -31,6 +32,7 @@
 - ✈️ **Aviões**: mapa do mundo e voos perto do LSA em tempo real
 - 🚌 **Ônibus**: próximos ônibus no Paradão da PUC, com T1 e T13 em destaque
 - 🤖 **C-2**: robozinho virtual para cuidar · 👾 **Doom** · 🎮 **Game Boy** · 📡 **Código Morse**
+- 📶 **Wi-Fi**: escolha a rede e digite a senha na própria tela (com um adaptador USB RTL8191SU)
 - 🔔 **Avisos por cima de qualquer tela**: gol, início e fim de jogo e largada e resultado da F1 aparecem numa faixa no topo, com som no buzzer e LEDs piscando, até no meio do Doom
 
 ## 📸 Telas
@@ -43,7 +45,8 @@
 | <img src="docs/34-f1.png" width="400"><br>F1: próxima corrida e o desenho da pista | <img src="docs/35-f1-pilotos.png" width="400"><br>F1: classificação |
 | <img src="docs/37-onibus.png" width="400"><br>Ônibus no Paradão da PUC | <img src="docs/22-cotacao.png" width="400"><br>Cotação |
 | <img src="docs/28-avioes.png" width="400"><br>Aviões no mundo todo | <img src="docs/29-avioes-perto.png" width="400"><br>Voos perto do LSA |
-| <img src="docs/25-noticias.png" width="400"><br>Notícias por assunto | |
+| <img src="docs/25-noticias.png" width="400"><br>Notícias por assunto | <img src="docs/40-wifi.png" width="400"><br>Wi-Fi: redes ao alcance |
+| <img src="docs/41-wifi-senha.png" width="400"><br>Wi-Fi: senha no teclado da tela | |
 
 ## 🚀 Instalar na sua Mini6410
 
@@ -52,7 +55,8 @@
 **Você precisa de:**
 - uma Mini6410 com a tela de 4,3" (480x272);
 - um cartão SD ou micro SD de **4 a 64 GB**. **Tudo nele será apagado**;
-- cabo de rede na placa, para os apps ao vivo.
+- internet para os apps ao vivo: **cabo de rede** ou um **adaptador Wi-Fi USB** compatível (veja [Wi-Fi](#-wi-fi));
+- fonte de **5 V e 2 A** (com Wi-Fi, a placa pode puxar mais de 1,5 A).
 
 ### 1. Baixe
 
@@ -116,13 +120,43 @@ aparece a abertura do LSA e o menu.
 | **Senha do root** | `mini6410`. Troque com `passwd` |
 | **Game Boy** | as ROMs não vêm junto: `scp jogo.gbc root@IP-DA-PLACA:/root/roms/` |
 
+## 📶 Wi-Fi
+
+A Mini6410 não tem Wi-Fi, mas aceita um adaptador USB com o chip **Realtek RTL8191SU**
+(aparece no `lsusb` como `0bda:8172`). O driver (`r8712u`) já vem no cartão e carrega sozinho.
+
+1. Ligue o adaptador no **USB de cima** da placa (o mini-USB do lado da rede não serve).
+2. Na tela: **Sistema → Internet → Wi-Fi ›**.
+3. Toque na rede. Se tiver senha, digite no teclado da tela (**↑** maiúsculas, **123** números e
+   símbolos, **Ver** mostra o que foi digitado) e toque em **Conectar**.
+
+A rede fica salva e volta sozinha nos próximos boots. Se cair, a placa reconecta. Se a senha estiver
+errada, a tela avisa em uns 30 segundos e volta para a rede de antes. O cabo continua funcionando junto.
+
+- A senha é gravada só como hash (PSK), em `/etc/wpa_supplicant/wpa_supplicant.conf`.
+- Redes que pedem **usuário e senha** (eduroam, redes de empresa) e redes ocultas não são suportadas.
+- Outros chips (RTL8188CUS, RTL8188EU, MT7601…) **não funcionam** com este kernel. O adaptador só pega 2,4 GHz.
+
+<details>
+<summary><b>Como o driver foi feito</b></summary>
+
+O kernel da placa (2.6.36 da FriendlyARM, de 2011) aceita módulos, mas não tem nenhum driver de Wi-Fi
+nem `cfg80211`, só as *Wireless Extensions*. O `r8712u` só entrou no kernel 2.6.37 (em `staging/`, com o
+firmware embutido e usando Wireless Extensions). Por isso o código dele foi compilado para o 2.6.36
+(Bootlin gcc 5.4, `-std=gnu89`). Antes de carregar, conferimos contra o kernel da placa o tamanho e a
+posição dos campos das estruturas que o driver usa (`sk_buff`, `net_device`, `urb`, `usb_device`,
+`timer_list`, `struct module`). Detalhes em [`pc/wifi/COMO-COMPILAR.md`](pc/wifi/COMO-COMPILAR.md).
+</details>
+
 ## 🛠️ Deu problema?
 
 | Sintoma | O que fazer |
 |---|---|
 | Tela preta, nada acontece | Confira se a chave S2 está em **SD** e se a gravação terminou sem erro. No Windows, confira se o SD-Flasher fez o *Fuse* |
 | Liga o sistema antigo | A chave ainda está em NAND |
-| Apps sem dados ("sem internet?") | Ligue o cabo de rede. A placa pega IP por DHCP e acerta a hora pela internet |
+| Apps sem dados ("sem internet?") | Ligue o cabo de rede ou conecte no Wi-Fi. A placa pega IP por DHCP e acerta a hora pela internet |
+| "Adaptador Wi-Fi não encontrado" | Confira se o adaptador está no USB de cima e se é um RTL8191SU (`lsusb` mostra `0bda:8172`) |
+| Wi-Fi cai, adaptador some ou a placa reinicia sozinha | Fonte fraca: use 5 V e 2 A ou mais, com cabo curto |
 | Toque desalinhado | A calibração vem de uma placa igual e costuma servir. Se não servir, abra uma [issue](../../issues): tem um calibrador (`/usr/local/sbin/toque calibrar`), mas é preciso parar o serviço do toque antes |
 | Quero ver onde parou | Serial a 115200 (carregador) e depois 38400 (Linux), com usuário root |
 
@@ -161,8 +195,13 @@ placa/     arquivos da placa, nos caminhos de verdade
   usr/local/bin/lsa.py        a tela (todos os apps)
   usr/local/bin/aviso.py      avisos por cima de qualquer tela
   usr/local/sbin/lsa-*        serviços que buscam os dados
+  usr/local/bin/lsa_wifi.py   busca e conexão do Wi-Fi (usado pela tela)
+  usr/local/sbin/wifi-sobe    carrega o driver e o wpa_supplicant no boot
+  usr/local/sbin/netwatch     reconecta cabo/Wi-Fi e avisa os serviços quando a internet volta
   usr/local/sbin/toque        tradutor e calibrador do touchscreen 1-wire
+  lib/modules/…/r8712u.ko     driver do adaptador Wi-Fi USB RTL8191SU
 pc/        ferramentas do PC: teste.py (gera PNG de todas as telas), geradores dos mapas e dos ônibus
+  wifi/                       como o driver do Wi-Fi foi compilado e conferido
   fotos-site/                 fotos dos projetos do site do LSA (gera-galeria.py recorta para a galeria)
 cartao/    como a imagem é montada (limpa.py, monta-imagem.sh, init-sd, FriendlyARM.ini) e o gravar-cartao.sh
 docs/      imagens deste README
@@ -178,5 +217,5 @@ dadosabertos.poa.br (GTFS e tabela horária da EPTC) · Natural Earth (mapas, do
 <sub>Os logos do LSA e da PUCRS pertencem às respectivas instituições. Doom shareware © id Software (a versão
 shareware tem redistribuição livre). Superboot © FriendlyARM.</sub>
 
-> **Status:** o sistema roda todo dia na placa original. A instalação por cartão (chave em SD) foi conferida
-> em simulação e ainda está sendo testada em placa.
+> **Status:** o sistema roda todo dia na placa original, agora pelo Wi-Fi. A instalação por cartão
+> (chave em SD) foi conferida em simulação e ainda está sendo testada em placa.

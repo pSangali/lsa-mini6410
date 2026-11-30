@@ -106,6 +106,7 @@ DIAS_LONGOS = ["segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", 
 MESES_LONGOS = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto",
                 "setembro", "outubro", "novembro", "dezembro"]
 TELA_CHEIA = ("galeria", "relogio")
+WIFI_POR_PAG = 4                  # redes por pagina na tela Wi-Fi
 FUTEBOL_ARQ = os.environ.get("LSA_FUTEBOL", "/var/cache/lsa/futebol.json")
 ESCUDOS = os.path.join(os.path.dirname(FUTEBOL_ARQ), "escudos")
 VELOCIDADE_ARQ = os.environ.get("LSA_VELOCIDADE", "/var/cache/lsa/velocidade.json")
@@ -735,6 +736,24 @@ class Tela(object):
         self.faixa = self.brilho = None
         self.blocos = {}
         self.kernel = cmd(["uname", "-r"])
+        # Wi-Fi (Sistema > Internet > Wi-Fi); a rede fica em lsa_wifi.py, rodando em threads
+        self.wifi_redes = []
+        self.wifi_salvas = {}
+        self.wifi_st = {}
+        self.wifi_msg = ""
+        self.wifi_msg_cor = CINZA
+        self.wifi_ver = 0                 # muda quando uma thread traz dado novo (redesenha)
+        self.wifi_buscando = False
+        self.wifi_conectando = False
+        self.wifi_busca_em = 0
+        self.wifi_st_em = 0
+        self.wifi_falhou = set()          # redes salvas que nao conectaram: pedem a senha de novo
+        self.wifi_alvo = None
+        self.wifi_senha = ""
+        self.wifi_maiusc = False
+        self.wifi_simb = False
+        self.wifi_mostra = False
+        self.wifi_aviso_senha = ""
 
     # ---- util
     def texto(self, txt, f, cor):
@@ -1058,7 +1077,48 @@ class Tela(object):
             return [Botao((10, 84 + i * 46, 196, 42), "moeda:" + c, "", None, CIANO, estilo="vazio")
                     for i, c in enumerate(("USD", "EUR", "BTC"))] + \
                    [Botao((10, 226, 196, 40), "voltar", "Voltar", "voltar", BRANCO, estilo="simples")]
-        if self.modo in ("futebol", "internet"):
+        if self.modo == "internet":
+            return [Botao((10, 226, 148, 40), "voltar", "Voltar", "voltar", BRANCO, estilo="simples"),
+                    Botao((322, 226, 148, 40), "wifi", "Wi-Fi ›", cor=CIANO, estilo="simples")]
+        if self.modo == "wifi":
+            pag = self.wifi_redes[self.pagina * WIFI_POR_PAG:(self.pagina + 1) * WIFI_POR_PAG]
+            out = [Botao((10, 102 + i * 31, 460, 29), "rede:%d" % i, "", None, CIANO, estilo="vazio")
+                   for i in range(len(pag))]
+            out.append(Botao((10, 234, 110, 34), "voltar", "Voltar", "voltar", BRANCO, estilo="simples"))
+            out.append(Botao((186, 234, 108, 34), "wbusca", "Procurar", cor=CIANO, estilo="simples"))
+            if len(self.wifi_redes) > WIFI_POR_PAG:
+                out.append(Botao((334, 234, 64, 34), "wpag:-1", "‹", cor=CIANO, estilo="simples"))
+                out.append(Botao((406, 234, 64, 34), "wpag:1", "›", cor=CIANO, estilo="simples"))
+            return out
+        if self.modo == "wifisenha":
+            if self.wifi_simb:
+                linhas = [list("1234567890"), list("@#$%&*-_+") + ["⌫"], list("!?.,:;/()=")]
+            else:
+                l1, l2, l3 = "qwertyuiop", "asdfghjkl", "zxcvbnm"
+                if self.wifi_maiusc:
+                    l1, l2, l3 = l1.upper(), l2.upper(), l3.upper()
+                linhas = [list(l1), list(l2) + ["⌫"], ["⇧"] + list(l3) + [".", "-"]]
+            out = []
+            for j, linha in enumerate(linhas):
+                for i, c in enumerate(linha):
+                    if c == "⌫":
+                        out.append(Botao((5 + i * 47, 134 + j * 31, 44, 28), "wapaga", "←", cor=LARANJA,
+                                         estilo="simples"))
+                    elif c == "⇧":
+                        out.append(Botao((5 + i * 47, 134 + j * 31, 44, 28), "wmaiusc", "↑",
+                                         cor=CIANO if self.wifi_maiusc else CINZA, estilo="simples"))
+                    else:
+                        out.append(Botao((5 + i * 47, 134 + j * 31, 44, 28), "wk:" + c, c, cor=BRANCO,
+                                         estilo="simples"))
+            out.append(Botao((5, 228, 90, 40), "voltar", "Voltar", "voltar", BRANCO, estilo="simples"))
+            out.append(Botao((99, 228, 62, 40), "wsimb", "abc" if self.wifi_simb else "123", cor=CIANO,
+                             estilo="simples"))
+            out.append(Botao((165, 228, 120, 40), "wk: ", "espaço", cor=CINZA, estilo="simples"))
+            out.append(Botao((289, 228, 72, 40), "wmostra", "Ocultar" if self.wifi_mostra else "Ver",
+                             cor=CINZA, estilo="simples"))
+            out.append(Botao((365, 228, 110, 40), "wconectar", "Conectar", cor=VERDE, estilo="simples"))
+            return out
+        if self.modo == "futebol":
             return [Botao((10, 226, 148, 40), "voltar", "Voltar", "voltar", BRANCO, estilo="simples")]
         if self.modo == "sobre":
             return [Botao((10, 226, 148, 40), "voltar", "Voltar", "voltar", BRANCO, estilo="simples"),
@@ -1112,6 +1172,10 @@ class Tela(object):
             return "Futebol"
         if self.modo == "internet":
             return "Internet"
+        if self.modo == "wifi":
+            return "Wi-Fi"
+        if self.modo == "wifisenha":
+            return "Senha do Wi-Fi"
         if self.modo == "cotacao":
             return "Cotação"
         if self.modo in ("noticias", "noticia"):
@@ -1139,7 +1203,10 @@ class Tela(object):
              self.inicio_pag if self.modo == "inicio" else 0,
              self.not_assunto if self.modo in ("noticias", "noticia") else 0,
              self.av_vista if self.modo == "avioes" else 0,
-             self.f1_tab if self.modo == "f1tab" else 0)
+             self.f1_tab if self.modo == "f1tab" else 0,
+             (self.wifi_maiusc, self.wifi_simb, self.wifi_mostra,
+              min(WIFI_POR_PAG, max(0, len(self.wifi_redes) - self.pagina * WIFI_POR_PAG)),
+              len(self.wifi_redes) > WIFI_POR_PAG) if self.modo in ("wifi", "wifisenha") else 0)
         s = self.telas.get(k)
         if s is not None:
             return s
@@ -1181,6 +1248,10 @@ class Tela(object):
             self.desenha_futebol(sup)
         elif self.modo == "internet":
             self.desenha_internet(sup)
+        elif self.modo == "wifi":
+            self.desenha_wifi(sup)
+        elif self.modo == "wifisenha":
+            self.desenha_wifisenha(sup)
         elif self.modo == "cotacao":
             self.desenha_cotacao(sup)
         elif self.modo == "noticias":
@@ -1980,6 +2051,211 @@ class Tela(object):
         self.escreve("agora", self.f_peq, CINZA, (g.right - 8, g.bottom - 15), "dir", s)
         self.escreve("%.0f" % (maximo / 1.15), self.f_peq, CINZA, (g.x + 6, g.y + 3), sup=s)
 
+    # ---- Wi-Fi
+    def wifi_mod(self):
+        if not hasattr(self, "_wifi"):
+            try:
+                import lsa_wifi
+                self._wifi = lsa_wifi
+            except Exception as ex:
+                print("sem lsa_wifi:", ex, file=sys.stderr)
+                self._wifi = None
+        return self._wifi
+
+    def wifi_thread(self, f):
+        import threading
+        t = threading.Thread(target=f)
+        t.daemon = True
+        t.start()
+
+    def wifi_buscar(self):
+        w = self.wifi_mod()
+        if not w:
+            self.wifi_msg, self.wifi_msg_cor = "Wi-Fi indisponível", VERMELHO
+            return
+        if self.wifi_buscando:
+            return
+        self.wifi_buscando = True
+        self.wifi_ver += 1
+
+        def roda():
+            try:
+                redes = w.busca()
+                if redes is None:
+                    redes = []
+                    self.wifi_msg, self.wifi_msg_cor = "Adaptador Wi-Fi não encontrado (USB)", LARANJA
+                elif self.wifi_msg.startswith("Adaptador"):
+                    self.wifi_msg = ""
+                self.wifi_salvas, self.wifi_st = w.salvas(), w.status()
+                self.wifi_redes = redes
+                n = max(1, (len(redes) + WIFI_POR_PAG - 1) // WIFI_POR_PAG)
+                if self.pagina >= n:
+                    self.pagina = 0
+            except Exception as ex:
+                self.wifi_msg, self.wifi_msg_cor = "Erro na busca: %s" % ex, VERMELHO
+            self.wifi_busca_em = self.wifi_st_em = time.time()
+            self.wifi_buscando = False
+            self.wifi_ver += 1
+        self.wifi_thread(roda)
+
+    def wifi_atualiza(self, agora):
+        """Com a tela Wi-Fi aberta: busca de novo a cada 30 s e confere o status a cada 5 s."""
+        if self.wifi_buscando or self.wifi_conectando:
+            return
+        if agora - self.wifi_busca_em > 30:
+            self.wifi_buscar()
+        elif agora - self.wifi_st_em > 5:
+            self.wifi_st_em = agora
+            w = self.wifi_mod()
+
+            def roda():
+                st = w.status()
+                if st != self.wifi_st:
+                    self.wifi_st = st
+                    self.wifi_ver += 1
+            if w:
+                self.wifi_thread(roda)
+
+    def wifi_conectar(self, rede, senha=None):
+        w = self.wifi_mod()
+        if not w or self.wifi_conectando:
+            return
+        self.wifi_conectando = True
+        self.wifi_msg, self.wifi_msg_cor = "Conectando em %s..." % rede["nome"], AMARELO
+        self.wifi_ver += 1
+
+        def avisa(m):
+            self.wifi_msg = m
+            self.wifi_ver += 1
+
+        def roda():
+            try:
+                ok, msg = w.conecta(rede["nome"], senha, rede["tipo"], avisa)
+            except Exception as ex:
+                ok, msg = False, "Erro: %s" % ex
+            if not ok and senha is None and rede["tipo"] in ("wpa", "wep"):
+                self.wifi_falhou.add(rede["nome"])          # proximo toque pede a senha
+                msg += " Toque de novo para digitar a senha."
+            try:
+                self.wifi_salvas, self.wifi_st = w.salvas(), w.status()
+            except Exception:
+                pass
+            self.wifi_msg, self.wifi_msg_cor = msg, (VERDE if ok else VERMELHO)
+            self.wifi_conectando = False
+            self.wifi_st_em = time.time()
+            self.wifi_ver += 1
+            self.ip_em = 0                                   # Sistema mostra o IP novo na hora
+            if ok and self.hw:
+                try:
+                    self.hw.toca([(1568, 0.07), (2093, 0.1)])
+                except Exception:
+                    pass
+        self.wifi_thread(roda)
+
+    def wifi_escolhe(self, i):
+        if i >= len(self.wifi_redes):
+            return
+        rede = self.wifi_redes[i]
+        nome = rede["nome"]
+        if self.wifi_conectando:
+            return
+        if rede["tipo"] == "empresa":
+            self.wifi_msg, self.wifi_msg_cor = "%s pede usuário e senha (não suportado)" % nome, LARANJA
+        elif self.wifi_st.get("estado") == "COMPLETED" and self.wifi_st.get("rede") == nome:
+            self.wifi_msg, self.wifi_msg_cor = "Já está conectado em %s" % nome, VERDE
+        elif rede["tipo"] == "aberta" or (nome in self.wifi_salvas and nome not in self.wifi_falhou):
+            self.wifi_conectar(rede)
+        else:
+            self.wifi_alvo = rede
+            self.wifi_senha = self.wifi_aviso_senha = ""
+            self.wifi_maiusc = self.wifi_simb = self.wifi_mostra = False
+            self.modo = "wifisenha"
+
+    def sinal_wifi(self, s, x, base, sinal):
+        acesas = 1 + min(3, sinal // 26)
+        for i in range(4):
+            h = 4 + i * 3
+            s.fill(CIANO if i < acesas else (50, 64, 90), (x + i * 6, base - h, 4, h))
+
+    def cadeado(self, s, x, y, cor):
+        s.fill(cor, (x, y + 6, 11, 8))
+        pygame.draw.lines(s, cor, False, [(x + 2, y + 6), (x + 2, y + 2), (x + 4, y), (x + 7, y),
+                                          (x + 9, y + 2), (x + 9, y + 6)], 2)
+
+    def desenha_wifi(self, s):
+        st = self.wifi_st
+        if self.wifi_msg:
+            txt, cor = self.wifi_msg, self.wifi_msg_cor
+        elif st.get("estado") == "COMPLETED":
+            txt = "Conectado em %s" % st.get("rede", "")
+            if st.get("ip"):
+                txt += " · " + st["ip"]
+            cor = VERDE
+        elif st:
+            txt, cor = "Desconectado", LARANJA
+        else:
+            txt, cor = "", CINZA
+        while txt and self.f_txt.size(txt)[0] > 380:
+            txt = txt[:-2] + "…" if not txt.endswith("…") else txt[:-3] + "…"
+        self.escreve(txt, self.f_txt, cor, (12, 82), sup=s)
+        if self.wifi_buscando:
+            self.escreve("procurando…", self.f_peq, CINZA, (468, 84), "dir", s)
+        n = len(self.wifi_redes)
+        if n > WIFI_POR_PAG:
+            npag = (n + WIFI_POR_PAG - 1) // WIFI_POR_PAG
+            self.escreve("%d/%d" % (self.pagina + 1, npag), self.f_peq, CINZA, (316, 244), "dir", s)
+        if not n:
+            if self.wifi_buscando:
+                vazio = "Procurando redes..."
+            elif self.wifi_msg.startswith("Adaptador"):
+                vazio = "Ligue o adaptador Wi-Fi no USB e toque em Procurar"
+            else:
+                vazio = "Nenhuma rede encontrada"
+            self.escreve(vazio, self.f_med, CINZA, (W // 2, 150), "centro", s)
+            return
+        pag = self.wifi_redes[self.pagina * WIFI_POR_PAG:(self.pagina + 1) * WIFI_POR_PAG]
+        for i, r in enumerate(pag):
+            y = 102 + i * 31
+            self.sinal_wifi(s, 22, y + 22, r["sinal"])
+            nome = r["nome"]
+            while self.f_med.size(nome)[0] > 270:
+                nome = nome[:-2] + "…" if not nome.endswith("…") else nome[:-3] + "…"
+            conectada = st.get("estado") == "COMPLETED" and st.get("rede") == r["nome"]
+            self.escreve(nome, self.f_med, VERDE if conectada else BRANCO, (52, y + 5), sup=s)
+            if conectada:
+                rot, cor = "conectada", VERDE
+            elif r["tipo"] == "empresa":
+                rot, cor = "usuário e senha", (110, 124, 150)
+            elif r["nome"] in self.wifi_salvas:
+                rot, cor = "salva", CIANO
+            elif r["tipo"] == "aberta":
+                rot, cor = "aberta", CINZA
+            else:
+                rot, cor = "", CINZA
+            self.escreve(rot, self.f_peq, cor, (436, y + 8), "dir", s)
+            if r["tipo"] != "aberta":
+                self.cadeado(s, 446, y + 7, (150, 165, 190))
+
+    def desenha_wifisenha(self, s):
+        alvo = self.wifi_alvo or {"nome": "?"}
+        self.escreve("Rede: ", self.f_peq, CINZA, (8, 82), sup=s)
+        self.escreve(alvo["nome"], self.f_peq_n, BRANCO, (8 + self.f_peq.size("Rede: ")[0], 82), sup=s)
+        if self.wifi_aviso_senha:
+            self.escreve(self.wifi_aviso_senha, self.f_peq, LARANJA, (472, 82), "dir", s)
+        caixa = pygame.Rect(5, 98, 470, 32)
+        ret_arredondado(s, (8, 14, 28), caixa, 8)
+        ret_arredondado(s, (40, 60, 96), caixa, 8, 1)
+        txt = self.wifi_senha if self.wifi_mostra else "•" * len(self.wifi_senha)
+        while txt and self.f_med.size(txt)[0] > 448:
+            txt = txt[1:]
+        x = caixa.x + 10
+        if txt:
+            x += self.escreve(txt, self.f_med, BRANCO, (x, caixa.y + 7), sup=s)
+        else:
+            self.escreve("digite a senha", self.f_med, (90, 104, 130), (x + 4, caixa.y + 7), sup=s)
+        if int(time.time() * 2) % 2 == 0:
+            s.fill(CIANO, (x + 1, caixa.y + 7, 2, 18))
+
     def f_temp_peq(self):
         if not hasattr(self, "_f_vel"):
             self._f_vel = fonte(44, True)
@@ -2176,6 +2452,8 @@ class Tela(object):
 
     def desenha(self, forcar=False):
         agora = time.time()
+        if self.modo == "wifi":
+            self.wifi_atualiza(agora)
         if agora - self.ip_em > 10:
             self.ip = ip_atual()
             self.ip_em = agora
@@ -2186,7 +2464,11 @@ class Tela(object):
                                                                     "noticia", "avioes", "onibus") else 0),
                  self.moeda_sel, self.not_sel, self.not_assunto, self.av_vista,
                  int(agora // 5) if self.modo == "avioes" and self.av_vista == "perto" else 0,
-                 int(agora) if self.modo == "f1" and self.f1_contagem_segundos() else 0, self.f1_tab)
+                 int(agora) if self.modo == "f1" and self.f1_contagem_segundos() else 0, self.f1_tab,
+                 (self.wifi_ver, self.wifi_buscando, self.wifi_conectando, self.wifi_msg, self.wifi_aviso_senha,
+                  len(self.wifi_senha), self.wifi_senha if self.wifi_mostra else "",
+                  int(agora * 2) if self.modo == "wifisenha" else 0)
+                 if self.modo in ("wifi", "wifisenha") else 0)
         if self.aviso:
             if forcar or chave != self.chave_base:
                 self.compoe(self.base)
@@ -2420,6 +2702,41 @@ class Tela(object):
             self.modo = "futebol"
         elif chave == "internet":
             self.modo = "internet"
+        elif chave == "wifi":
+            self.modo, self.pagina = "wifi", 0
+            self.wifi_msg = ""
+            self.wifi_buscar()
+        elif chave == "wbusca":
+            self.wifi_msg = ""
+            self.wifi_buscar()
+        elif chave.startswith("wpag:"):
+            n = max(1, (len(self.wifi_redes) + WIFI_POR_PAG - 1) // WIFI_POR_PAG)
+            self.pagina = (self.pagina + int(chave[5:])) % n
+        elif chave.startswith("rede:"):
+            self.wifi_escolhe(self.pagina * WIFI_POR_PAG + int(chave[5:]))
+        elif chave.startswith("wk:"):
+            if len(self.wifi_senha) < 63:
+                self.wifi_senha += chave[3:]
+                self.wifi_aviso_senha = ""
+        elif chave == "wapaga":
+            self.wifi_senha = self.wifi_senha[:-1]
+        elif chave == "wmaiusc":
+            self.wifi_maiusc = not self.wifi_maiusc
+        elif chave == "wsimb":
+            self.wifi_simb = not self.wifi_simb
+        elif chave == "wmostra":
+            self.wifi_mostra = not self.wifi_mostra
+        elif chave == "wconectar":
+            alvo = self.wifi_alvo
+            if alvo and alvo["tipo"] == "wpa" and not 8 <= len(self.wifi_senha) <= 63:
+                self.wifi_aviso_senha = "A senha tem que ter de 8 a 63 caracteres"
+            elif alvo and alvo["tipo"] == "wep" and len(self.wifi_senha) not in (5, 13):
+                self.wifi_aviso_senha = "Senha WEP: 5 ou 13 caracteres"
+            elif alvo:
+                senha, self.wifi_senha = self.wifi_senha, ""
+                self.wifi_falhou.discard(alvo["nome"])
+                self.modo = "wifi"
+                self.wifi_conectar(alvo, senha)
         elif chave == "cotacao":
             self.modo = "cotacao"
         elif chave == "noticias":
@@ -2476,6 +2793,10 @@ class Tela(object):
                 self.modo, self.pagina = "inicio", 0         # jogos ficam na pagina 3 da tela inicial
             elif self.modo == "internet":
                 self.modo = "sistema"
+            elif self.modo == "wifi":
+                self.modo, self.pagina = "internet", 0
+            elif self.modo == "wifisenha":
+                self.modo, self.wifi_senha = "wifi", ""
             elif self.modo == "noticia":
                 self.modo = "noticias"
             elif self.modo == "f1tab":
@@ -2492,7 +2813,7 @@ class Tela(object):
         if (self.modo, self.pagina) != antes:
             if not (chave in ("ant", "prox") and teclado):
                 self.foco = 0 if teclado else None
-            volta = self.modo == "inicio" or chave in ("ant", "voltar")
+            volta = self.modo == "inicio" or chave in ("ant", "voltar", "wconectar")
             self.transicao(-1 if volta else 1, antes[0] in TELA_CHEIA or self.modo in TELA_CHEIA)
 
     def volta(self):
@@ -2516,7 +2837,7 @@ class Tela(object):
             self.inicio_pag = atual
             self.muda_pagina(nova, 0 if dx > 0 else n_nova - 1)
             return
-        colunas = {"inicio": n if n <= 4 else 3, "jogos": 3, "morse": 10}.get(self.modo, 1) if not self.confirma else 1
+        colunas = {"inicio": n if n <= 4 else 3, "jogos": 3, "morse": 10, "wifisenha": 10}.get(self.modo, 1) if not self.confirma else 1
         passo = dx + dy * colunas
         self.foco = (self.foco + passo) % n
 

@@ -1,6 +1,7 @@
 #!/bin/sh
-# Refaz o DHCP do eth0 se ficar sem IP (cabo ligado depois do boot, etc.)
-# e, quando a internet volta, acorda os servicos da tela (USR1) para atualizarem na hora.
+# Refaz a conexao se cair e, quando a internet volta, acorda os servicos da tela (USR1).
+#  - cabo (eth0): so se /etc/network/interfaces tem "auto eth0"; refaz o DHCP se ficar sem IP.
+#  - Wi-Fi (wlan0): so se ha adaptador e rede salva; reconecta se ficar sem IP ou desassociar.
 SERVICOS="lsa-clima lsa-velocidade lsa-futebol lsa-cotacao lsa-avioes lsa-noticias lsa-avioes-perto lsa-f1 lsa-onibus"
 tem_internet() {
 	ping -c1 -W3 8.8.8.8 >/dev/null 2>&1 && getent hosts site.api.espn.com >/dev/null 2>&1
@@ -15,9 +16,18 @@ acorda() {
 online=0
 while true; do
 	sleep 30
-	if ! ip -4 addr show eth0 | grep -q inet; then
+	if grep -q "^auto eth0" /etc/network/interfaces && ! ifconfig eth0 2>/dev/null | grep -q "inet addr"; then
 		ifdown --force eth0 >/dev/null 2>&1
 		ifup eth0 >/dev/null 2>&1
+	fi
+	# Wi-Fi; nao mexe enquanto a tela do LSA esta trocando de rede (lsa_wifi.py)
+	if [ -n "$(find /tmp/wifi-conectando -mmin -2 2>/dev/null)" ]; then
+		:
+	elif [ -d /sys/class/net/wlan0 ] && grep -q "network={" /etc/wpa_supplicant/wpa_supplicant.conf 2>/dev/null; then
+		if ! ifconfig wlan0 2>/dev/null | grep -q "inet addr" || ! wpa_cli -i wlan0 status 2>/dev/null | grep -q wpa_state=COMPLETED; then
+			ifdown --force wlan0 >/dev/null 2>&1
+			ifup wlan0 >/dev/null 2>&1
+		fi
 	fi
 	if tem_internet; then
 		if [ $online = 0 ]; then
