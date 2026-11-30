@@ -4,7 +4,7 @@
 /usr/local/sbin/cria-dev-input
 setfont -C /dev/tty1 /usr/share/consolefonts/$(cat /etc/fonte-terminal).psf.gz 2>/dev/null || true
 setterm -term linux -blank 0 -powersave off >/dev/tty1 </dev/tty1 2>/dev/null || true
-/usr/local/sbin/netwatch &
+/usr/local/sbin/netwatch >>/var/log/netwatch.log 2>&1 &
 /usr/local/sbin/acerta-hora &
 (while true; do /usr/local/sbin/toque || true; sleep 2; done) >>/var/log/toque.log 2>&1 &
 # desativado (USB instavel): (while true; do /usr/local/sbin/adbd-mini; sleep 2; done) >>/var/log/adbd-mini.log 2>&1 &

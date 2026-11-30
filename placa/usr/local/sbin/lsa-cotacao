@@ -11,6 +11,9 @@ import json
 import os
 import sys
 import time
+import signal
+# netwatch manda USR1 quando a internet volta: interrompe o sleep e o servico atualiza na hora
+signal.signal(signal.SIGUSR1, lambda s, f: None)
 import urllib2
 
 ARQ = os.environ.get("LSA_COTACAO", "/var/cache/lsa/cotacao.json")
@@ -51,7 +54,7 @@ def main():
         try:
             agora = time.time()
             ult = pega("last/" + ",".join("%s-BRL" % c for c, _ in MOEDAS))
-            if agora - series_em > SERIE_CADA:
+            if agora - series_em > SERIE_CADA or agora < series_em:   # relogio voltou: refaz
                 for c, _ in MOEDAS:
                     try:
                         d = pega("daily/%s-BRL/30" % c)

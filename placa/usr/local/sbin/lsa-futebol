@@ -3,7 +3,7 @@
 """Placar do Gremio e do Inter (dados publicos da ESPN, sem chave) com festa no buzzer a cada gol.
 
 Grava /var/cache/lsa/futebol.json para a tela Futebol. Consulta a cada 10 min; perto e
-durante os jogos, a cada minuto. Gol de um dos times -> melodia + LEDs (placa.py).
+durante os jogos, a cada minuto, e com o jogo rolando o placar da liga a cada RAPIDO s. Gol de um dos times -> melodia + LEDs (placa.py).
 Rodado pelo rc.local.
 """
 from __future__ import print_function, unicode_literals
@@ -13,6 +13,9 @@ import json
 import os
 import sys
 import time
+import signal
+# netwatch manda USR1 quando a internet volta: interrompe o sleep e o servico atualiza na hora
+signal.signal(signal.SIGUSR1, lambda s, f: None)
 import urllib2
 
 sys.path.insert(0, "/usr/local/bin")
@@ -31,6 +34,7 @@ LIGAS = {"Brazilian Serie A": "Brasileirão", "Brazilian Serie B": "Série B",
          "Brazilian Copa do Brasil": "Copa do Brasil"}
 RELOGIO_OK = 1500000000
 ENCERRADO_ATE = 3.5 * 3600            # jogo encerrado fica no card ate ~1h30 depois do fim
+RAPIDO = 5                            # s entre leituras do placar com jogo rolando (~1 s de CPU cada)
 
 
 def log(msg):
@@ -94,7 +98,9 @@ def ao_vivo(j, slug):
         return j
     for ev in sb.get("events", []):
         if str(ev["id"]) == j["id"]:
-            return jogo(ev, j["liga"])
+            novo = jogo(ev, j["liga"])
+            novo["slug"] = slug
+            return novo
     return j
 
 
@@ -124,6 +130,7 @@ def jogos_de_hoje(ids, extra):
                 j = jogo(ev, liga)
             except (KeyError, IndexError):
                 continue
+            j["slug"] = slug
             if abs(time.time() - j["inicio"]) > 14 * 3600:
                 continue
             for tid in ids:
@@ -224,6 +231,51 @@ def eventos(j, tid, nome, antes, avisados):
               j, tid, som)
 
 
+def grava(info):
+    tmp = ARQ + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(info, f)
+    os.rename(tmp, ARQ)
+
+
+def rapido(info, antes, avisados, duracao):
+    """Com jogo rolando: le so o scoreboard da liga a cada RAPIDO s (gol avisa na hora)."""
+    fim = time.time() + duracao
+    while time.time() < fim:
+        time.sleep(RAPIDO)
+        agora = time.time()
+        placares = {}                              # Gre-Nal: uma leitura serve para os dois
+        mudou = False
+        for item, (tid, nome) in zip(info["times"], TIMES):
+            j = item.get("proximo")
+            if not j or not j.get("slug"):
+                continue
+            if not (j["estado"] == "in" or (j["estado"] == "pre" and agora > j["inicio"] - 60)):
+                continue
+            slug = j["slug"]
+            if slug not in placares:
+                try:
+                    placares[slug] = pega("%s/scoreboard" % slug).get("events", [])
+                except Exception as e:
+                    log("rapido %s: %s" % (slug, e))
+                    placares[slug] = []
+            for ev in placares[slug]:
+                if str(ev["id"]) == j["id"]:
+                    try:
+                        novo = jogo(ev, j["liga"])
+                    except (KeyError, IndexError):
+                        break
+                    novo["slug"] = slug
+                    if novo != j:
+                        item["proximo"] = novo
+                        eventos(novo, tid, nome, antes.setdefault(tid, {}), avisados)
+                        mudou = True
+                    break
+        if mudou:
+            info["atualizado"] = agora
+            grava(info)
+
+
 def main():
     pasta = os.path.dirname(ARQ)
     if not os.path.isdir(pasta):
@@ -239,6 +291,8 @@ def main():
         if agora < RELOGIO_OK:
             time.sleep(30)
             continue
+        if agora < ultimos_em:
+            ultimos_em = 0                # relogio voltou: refaz ultimo jogo/calendario
         info = {"atualizado": agora, "times": []}
         hoje_todos = jogos_de_hoje([t[0] for t in TIMES], ultimas_slugs)
         perto = False
@@ -256,6 +310,7 @@ def main():
                     slug = lg.get("slug") if isinstance(lg, dict) else None
                     if slug:
                         slugs.append(slug)
+                        j["slug"] = slug
                     if j["estado"] != "post" and agora > j["inicio"] - 20 * 60 and slug:
                         j = ao_vivo(j, slug)
                 hoje = hoje_todos.get(tid)
@@ -290,11 +345,11 @@ def main():
         ultimas_slugs = slugs
         if agora - ultimos_em > 3 * 3600:
             ultimos_em = agora
-        tmp = ARQ + ".tmp"
-        with open(tmp, "w") as f:
-            json.dump(info, f)
-        os.rename(tmp, ARQ)
-        time.sleep(60 if perto else 600)
+        grava(info)
+        if perto:
+            rapido(info, antes, avisados, 60)
+        else:
+            time.sleep(600)
 
 
 if __name__ == "__main__":

@@ -11,6 +11,9 @@ import json
 import os
 import sys
 import time
+import signal
+# netwatch manda USR1 quando a internet volta: interrompe o sleep e o servico atualiza na hora
+signal.signal(signal.SIGUSR1, lambda s, f: None)
 import urllib2
 
 URL = ("https://api.open-meteo.com/v1/forecast?latitude=-30.03&longitude=-51.23"

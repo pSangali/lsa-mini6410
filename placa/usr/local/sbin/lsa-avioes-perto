@@ -11,6 +11,9 @@ import json
 import os
 import sys
 import time
+import signal
+# netwatch manda USR1 quando a internet volta: interrompe o sleep e o servico atualiza na hora
+signal.signal(signal.SIGUSR1, lambda s, f: None)
 import urllib2
 
 LAT, LON, RAIO_NM = -29.99, -51.17, 250
@@ -72,7 +75,7 @@ def main():
             time.sleep(30)
             continue
         espera = 15 if tela_aberta() else 300
-        if time.time() - ultimo >= espera:
+        if time.time() - ultimo >= espera or time.time() < ultimo:   # relogio voltou: refaz
             ultimo = time.time()
             try:
                 info = busca()

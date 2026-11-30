@@ -14,6 +14,9 @@ import json
 import os
 import sys
 import time
+import signal
+# netwatch manda USR1 quando a internet volta: interrompe o sleep e o servico atualiza na hora
+signal.signal(signal.SIGUSR1, lambda s, f: None)
 import urllib2
 
 URL = ("https://dadosabertos.poa.br/dataset/9919770d-c0ac-47d2-84d0-c0061b2937c4/resource/"
@@ -93,6 +96,8 @@ def main():
             continue
         try:
             idade = time.time() - os.path.getmtime(ARQ)
+            if idade < 0:
+                idade = VALIDADE + 1      # arquivo "do futuro" (relogio estava errado)
         except OSError:
             idade = VELHA + 1
         madrugada = 3 <= time.localtime().tm_hour < 6       # 4 min de CPU: so quando ninguem usa

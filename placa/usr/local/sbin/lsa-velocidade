@@ -15,6 +15,9 @@ import re
 import subprocess
 import sys
 import time
+import signal
+# netwatch manda USR1 quando a internet volta: interrompe o sleep e o servico atualiza na hora
+signal.signal(signal.SIGUSR1, lambda s, f: None)
 import urllib2
 
 ARQ = os.environ.get("LSA_VELOCIDADE", "/var/cache/lsa/velocidade.json")
