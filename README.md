@@ -57,6 +57,7 @@ placa/     arquivos da placa, nos caminhos de verdade (/usr/local/bin, /usr/loca
   usr/local/sbin/lsa-*        serviços que buscam os dados e gravam /var/cache/lsa/*.json
   usr/local/sbin/toque        tradutor + calibrador do touchscreen 1-wire
 pc/        ferramentas do PC: teste.py (gera PNG de todas as telas), geradores dos mapas e dos ônibus
+  fotos-site/                 fotos dos projetos do site do LSA (gera-galeria.py recorta para a galeria)
 cartao/    como a imagem é montada (limpa.py, monta-imagem.sh, init-sd, FriendlyARM.ini) e o gravar-cartao.sh
 docs/      capturas de tela
 ```
