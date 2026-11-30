@@ -65,6 +65,8 @@ Em **[Releases](../../releases/latest)**, baixe os 4 arquivos para a mesma pasta
 | `gravar-cartao.sh` | grava tudo no cartão (Linux) |
 | `LEIA-ME.txt` | estas instruções, para levar junto |
 
+Para conferir se o download veio inteiro (Linux): `sha256sum -c SHA256SUMS` (o arquivo também está na release).
+
 ### 2. Grave o cartão
 
 <details open>
